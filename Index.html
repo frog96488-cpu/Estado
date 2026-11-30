@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <link rel="stylesheet" href="Plantilla.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Estado de Resultados - El Distribuidor, S.A.</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+</head>
+<body>
+
+  <header>
+    <h1>Generador de Estado de Resultados</h1>
+    <div>
+      <button type="button" onclick="restaurarEjemplo()">Restaurar Ejemplo Febrero 2026</button>
+      <button type="button" onclick="descargarPDF()">Generar PDF Descargable</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- ENTRADA DE DATOS -->
+    <section aria-label="Entrada de datos">
+      <h2>Entrada de Datos</h2>
+
+      <fieldset>
+        <legend>Datos Generales</legend>
+        <div>
+          <label for="inputEmpresa">Nombre de la Empresa</label>
+          <input type="text" id="inputEmpresa" value="EL DISTRIBUIDOR, S.A." oninput="renderizar()">
+        </div>
+        <div>
+          <label for="inputPeriodo">Fecha de Corte / Periodo</label>
+          <input type="text" id="inputPeriodo" value="DEL MES DE FEBRERO DE 2026" oninput="renderizar()">
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Ingresos y Costo de Ventas</legend>
+        <div>
+          <label for="cta4001">4001 - Ventas Totales</label>
+          <input type="number" id="cta4001" step="0.01" value="60000.00" oninput="renderizar()">
+        </div>
+        <div>
+          <label for="cta5001">5001 - (-) Devoluciones y Descuentos</label>
+          <input type="number" id="cta5001" step="0.01" value="0" oninput="renderizar()">
+        </div>
+        <div>
+          <label for="cta6001">6001 - (-) Costo de Ventas</label>
+          <input type="number" id="cta6001" step="0.01" value="47413.79" oninput="renderizar()">
+        </div>
+      </fieldset>
+
+      <fieldset>
+        <legend>7001 - Gastos Generales de Operación</legend>
+        <div id="listaSub7001"></div>
+        <button type="button" onclick="agregarSubcuenta('7001')">+ Agregar subcuenta a 7001</button>
+      </fieldset>
+
+      <fieldset>
+        <legend>Resultado Integral de Financiamiento</legend>
+        <div>
+          <label for="cta8001">8001 - (-) Gastos Financieros (Comisiones Bancarias)</label>
+          <input type="number" id="cta8001" step="0.01" value="500.00" oninput="renderizar()">
+        </div>
+        <div id="listaSub8001"></div>
+        <button type="button" onclick="agregarSubcuenta('8001')">+ Agregar subcuenta a 8001</button>
+
+        <div>
+          <label for="cta9001">9001 - (+) Productos Financieros</label>
+          <input type="number" id="cta9001" step="0.01" value="0" oninput="renderizar()">
+        </div>
+      </fieldset>
+
+      <div>
+        <button type="button" onclick="limpiarTodo()">Limpiar Cantidades</button>
+        <button type="button" onclick="descargarPDF()">Generar PDF Descargable</button>
+      </div>
+    </section>
+
+    <!-- ESTADO DE RESULTADOS -->
+    <section aria-label="Estado de resultados" id="areaPDF">
+      <div>
+        <h2 id="repEmpresa">EL DISTRIBUIDOR, S.A.</h2>
+        <p id="repTituloPeriodo">ESTADO DE RESULTADOS - DEL MES DE FEBRERO DE 2026</p>
+      </div>
+
+      <table border="1" cellspacing="0" cellpadding="6">
+        <thead>
+          <tr>
+            <th>Código</th>
+            <th>Cuenta</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+        <tbody id="tablaCuerpo"></tbody>
+      </table>
+    </section>
+  </main>
+
+  <script>
+    const EJEMPLO_INICIAL = {
+      empresa: "EL DISTRIBUIDOR, S.A.",
+      periodo: "DEL MES DE FEBRERO DE 2026",
+      cta4001: 60000.00,
+      cta5001: 0,
+      cta6001: 47413.79,
+      cta8001: 500.00,
+      cta9001: 0,
+      sub7001: [
+        { codigo: "7001-01", nombre: "Gasolina", monto: 0 },
+        { codigo: "7001-02", nombre: "Depreciación de Mobiliario y Equipo", monto: 1300.00 },
+        { codigo: "7001-03", nombre: "Depreciación de Equipo de Transporte", monto: 11125.00 },
+        { codigo: "7001-04", nombre: "Depreciación de Equipo de Cómputo", monto: 2625.00 },
+        { codigo: "7001-05", nombre: "Depreciación de Equipo de Reparto", monto: 3750.00 },
+        { codigo: "7001-06", nombre: "Fletes", monto: 2758.62 }
+      ],
+      sub8001: []
+    };
+
+    let subcuentas7001 = [];
+    let subcuentas8001 = [];
+
+    function formatearContable(valor, mostrarCero = false) {
+      const num = Math.round((valor + Number.EPSILON) * 100) / 100;
+      if (num === 0 && !mostrarCero) return "";
+
+      const absFormateado = Math.abs(num).toLocaleString("en-US", {
+        minimumFractionDigits: 2,
+        maximumFractionDigits: 2
+      });
+
+      return num < 0 ? `($${absFormateado})` : `$${absFormateado}`;
+    }
+
+    function renderizarInputsSubcuentas(grupo) {
+      const contenedor = document.getElementById(`listaSub${grupo}`);
+      const lista = grupo === "7001" ? subcuentas7001 : subcuentas8001;
+      contenedor.innerHTML = "";
+
+      lista.forEach((sub, index) => {
+        const fila = document.createElement("div");
+        fila.innerHTML = `
+          <input type="text" value="${sub.codigo}" placeholder="Código" oninput="actualizarSub('${grupo}', ${index}, 'codigo', this.value)">
+          <input type="text" value="${sub.nombre}" placeholder="Nombre de subcuenta" oninput="actualizarSub('${grupo}', ${index}, 'nombre', this.value)">
+          <input type="number" step="0.01" value="${sub.monto || ""}" placeholder="0.00" oninput="actualizarSub('${grupo}', ${index}, 'monto', this.value)">
+          <button type="button" onclick="eliminarSubcuenta('${grupo}', ${index})">×</button>
+        `;
+        contenedor.appendChild(fila);
+      });
+    }
+
+    function agregarSubcuenta(grupo) {
+      const lista = grupo === "7001" ? subcuentas7001 : subcuentas8001;
+      const siguienteNum = String(lista.length + 1).padStart(2, "0");
+      lista.push({
+        codigo: `${grupo}-${siguienteNum}`,
+        nombre: "Nueva Subcuenta",
+        monto: 0
+      });
+      renderizarInputsSubcuentas(grupo);
+      renderizar();
+    }
+
+    function actualizarSub(grupo, index, campo, valor) {
+      const lista = grupo === "7001" ? subcuentas7001 : subcuentas8001;
+      if (campo === "monto") {
+        const n = parseFloat(valor);
+        lista[index].monto = isNaN(n) ? 0 : n;
+      } else {
+        lista[index][campo] = valor;
+      }
+      renderizar();
+    }
+
+    function eliminarSubcuenta(grupo, index) {
+      const lista = grupo === "7001" ? subcuentas7001 : subcuentas8001;
+      lista.splice(index, 1);
+      renderizarInputsSubcuentas(grupo);
+      renderizar();
+    }
+
+    function leerNumero(id) {
+      const val = parseFloat(document.getElementById(id).value);
+      return isNaN(val) ? 0 : val;
+    }
+
+    function renderizar() {
+      const empresa = document.getElementById("inputEmpresa").value.trim() || "NOMBRE DE LA EMPRESA";
+      const periodo = document.getElementById("inputPeriodo").value.trim() || "PERIODO";
+
+      document.getElementById("repEmpresa").textContent = empresa;
+      document.getElementById("repTituloPeriodo").textContent = `ESTADO DE RESULTADOS - ${periodo}`;
+
+      const ventas = leerNumero("cta4001");
+      const devDesc = leerNumero("cta5001");
+      const ventasNetas = ventas - devDesc;
+
+      const costoVentas = leerNumero("cta6001");
+      const utilidadBruta = ventasNetas - costoVentas;
+
+      const totalGastosGen = subcuentas7001.reduce((acc, item) => acc + item.monto, 0);
+      const utilidadOperacion = utilidadBruta - totalGastosGen;
+
+      const base8001 = leerNumero("cta8001");
+      const sumaSub8001 = subcuentas8001.reduce((acc, item) => acc + item.monto, 0);
+      const totalGastosFin = base8001 + sumaSub8001;
+
+      const productosFin = leerNumero("cta9001");
+      const utilidadNeta = utilidadOperacion - totalGastosFin + productosFin;
+
+      const filasSub7001 = subcuentas7001.map(sub => `
+        <tr>
+          <td>${sub.codigo}</td>
+          <td>&nbsp;&nbsp;&nbsp;&nbsp;${sub.nombre}</td>
+          <td align="right">${formatearContable(sub.monto)}</td>
+        </tr>
+      `).join("");
+
+      const filasSub8001 = subcuentas8001.map(sub => `
+        <tr>
+          <td>${sub.codigo}</td>
+          <td>&nbsp;&nbsp;&nbsp;&nbsp;${sub.nombre}</td>
+          <td align="right">${formatearContable(sub.monto)}</td>
+        </tr>
+      `).join("");
+
+      const nombre8001 = subcuentas8001.length > 0
+        ? "(-) Gastos Financieros"
+        : "(-) Gastos Financieros (Comisiones Bancarias)";
+
+      const tbody = document.getElementById("tablaCuerpo");
+      tbody.innerHTML = `
+        <tr>
+          <td>4001</td>
+          <td><strong>Ventas Totales</strong></td>
+          <td align="right">${formatearContable(ventas)}</td>
+        </tr>
+        <tr>
+          <td>5001</td>
+          <td><strong>(-) Devoluciones y Descuentos</strong></td>
+          <td align="right">${formatearContable(devDesc)}</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td><strong>(=) VENTAS NETAS</strong></td>
+          <td align="right"><strong>${formatearContable(ventasNetas, true)}</strong></td>
+        </tr>
+        <tr>
+          <td>6001</td>
+          <td><strong>(-) Costo de Ventas</strong></td>
+          <td align="right">${formatearContable(costoVentas)}</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td><strong>(=) UTILIDAD BRUTA</strong></td>
+          <td align="right"><strong>${formatearContable(utilidadBruta, true)}</strong></td>
+        </tr>
+        <tr>
+          <td>7001</td>
+          <td><strong>(-) GASTOS GENERALES DE OPERACIÓN</strong></td>
+          <td align="right">${formatearContable(totalGastosGen)}</td>
+        </tr>
+        ${filasSub7001}
+        <tr>
+          <td></td>
+          <td><strong>(=) UTILIDAD O (PÉRDIDA) DE OPERACIÓN</strong></td>
+          <td align="right"><strong>${formatearContable(utilidadOperacion, true)}</strong></td>
+        </tr>
+        <tr>
+          <td>8001</td>
+          <td><strong>${nombre8001}</strong></td>
+          <td align="right">${formatearContable(totalGastosFin)}</td>
+        </tr>
+        ${filasSub8001}
+        <tr>
+          <td>9001</td>
+          <td><strong>(+) Productos Financieros</strong></td>
+          <td align="right">${formatearContable(productosFin)}</td>
+        </tr>
+        <tr>
+          <td></td>
+          <td><strong>(=) UTILIDAD O (PÉRDIDA) NETA</strong></td>
+          <td align="right"><strong>${formatearContable(utilidadNeta, true)}</strong></td>
+        </tr>
+      `;
+    }
+
+    function restaurarEjemplo() {
+      document.getElementById("inputEmpresa").value = EJEMPLO_INICIAL.empresa;
+      document.getElementById("inputPeriodo").value = EJEMPLO_INICIAL.periodo;
+      document.getElementById("cta4001").value = EJEMPLO_INICIAL.cta4001;
+      document.getElementById("cta5001").value = EJEMPLO_INICIAL.cta5001;
+      document.getElementById("cta6001").value = EJEMPLO_INICIAL.cta6001;
+      document.getElementById("cta8001").value = EJEMPLO_INICIAL.cta8001;
+      document.getElementById("cta9001").value = EJEMPLO_INICIAL.cta9001;
+
+      subcuentas7001 = JSON.parse(JSON.stringify(EJEMPLO_INICIAL.sub7001));
+      subcuentas8001 = JSON.parse(JSON.stringify(EJEMPLO_INICIAL.sub8001));
+
+      renderizarInputsSubcuentas("7001");
+      renderizarInputsSubcuentas("8001");
+      renderizar();
+    }
+
+    function limpiarTodo() {
+      document.getElementById("cta4001").value = "";
+      document.getElementById("cta5001").value = "";
+      document.getElementById("cta6001").value = "";
+      document.getElementById("cta8001").value = "";
+      document.getElementById("cta9001").value = "";
+      subcuentas7001.forEach(s => s.monto = 0);
+      subcuentas8001.forEach(s => s.monto = 0);
+      renderizarInputsSubcuentas("7001");
+      renderizarInputsSubcuentas("8001");
+      renderizar();
+    }
+
+    function descargarPDF() {
+      const elemento = document.getElementById("areaPDF");
+      const empresa = document.getElementById("inputEmpresa").value.trim().replace(/[^a-zA-Z0-9]/g, "_") || "Empresa";
+      const periodo = document.getElementById("inputPeriodo").value.trim().replace(/[^a-zA-Z0-9]/g, "_") || "Periodo";
+      const nombreArchivo = `Estado_Resultados_${empresa}_${periodo}.pdf`;
+
+      if (typeof html2pdf !== "undefined") {
+        html2pdf().set({
+          margin: 12,
+          filename: nombreArchivo,
+          image: { type: "jpeg", quality: 0.98 },
+          html2canvas: { scale: 2 },
+          jsPDF: { unit: "mm", format: "letter", orientation: "portrait" }
+        }).from(elemento).save();
+      } else {
+        window.print();
+      }
+    }
+
+    restaurarEjemplo();
+  </script>
+</body>
+</html>
